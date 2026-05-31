@@ -1,0 +1,239 @@
+--[[
+    [ BẢN AIMLOCK HOÀN CHỈNH - GỌN NHẸ - KHÔNG LỖI VẶT ]
+    - Phím tắt: Q (Bật/Tắt khóa mục tiêu)
+    - Tính năng: Menu kéo thả được, có nút thu nhỏ (-) để đỡ vướng màn hình
+--]]
+
+local players = game:GetService("Players")
+local runService = game:GetService("RunService")
+local userInputService = game:GetService("UserInputService")
+local tweenService = game:GetService("TweenService")
+
+local localPlayer = players.LocalPlayer
+local camera = workspace.CurrentCamera
+
+local isLocked = false
+local lockedPlayer = nil
+local smoothness = 0.2
+local isVisible = true
+
+-- ==========================================
+-- KHỞI TẠO GIAO DIỆN (GUI)
+-- ==========================================
+local targetGui = game:GetService("CoreGui") or localPlayer:WaitForChild("PlayerGui")
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "GọnNhẹAimlockGui"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = targetGui
+
+-- Khung nền chính (Có thể kéo thả di chuyển)
+local mainFrame = Instance.new("Frame")
+mainFrame.Name = "MainFrame"
+mainFrame.Size = UDim2.new(0, 220, 0, 160)
+mainFrame.Position = UDim2.new(0.05, 0, 0.3, 0)
+mainFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+mainFrame.BorderSizePixel = 0
+mainFrame.Active = true
+mainFrame.Draggable = true -- Nhấn giữ nền đen để kéo đi chỗ khác
+mainFrame.Parent = screenGui
+
+local mainCorner = Instance.new("UICorner")
+mainCorner.CornerRadius = UDim.new(0, 8)
+mainCorner.Parent = mainFrame
+
+-- Tiêu đề
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Size = UDim2.new(1, -30, 0, 35)
+titleLabel.Position = UDim2.new(0, 10, 0, 0)
+titleLabel.BackgroundTransparency = 1
+titleLabel.Text = "AIMLOCK SYSTEM"
+titleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+titleLabel.Font = Enum.Font.SourceSansBold
+titleLabel.TextSize = 15
+titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+titleLabel.Parent = mainFrame
+
+-- NÚT THU NHỎ / MỞ RỘNG MENU (Giải quyết vấn đề vướng màn hình)
+local minimizeBtn = Instance.new("TextButton")
+minimizeBtn.Size = UDim2.new(0, 25, 0, 25)
+minimizeBtn.Position = UDim2.new(1, -30, 0, 5)
+minimizeBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+minimizeBtn.Text = "-"
+minimizeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+minimizeBtn.Font = Enum.Font.SourceSansBold
+minimizeBtn.TextSize = 16
+minimizeBtn.Parent = mainFrame
+
+local minCorner = Instance.new("UICorner")
+minCorner.CornerRadius = UDim.new(0, 4)
+minCorner.Parent = minimizeBtn
+
+-- Nút Bật/Tắt Lock
+local toggleButton = Instance.new("TextButton")
+toggleButton.Size = UDim2.new(0, 190, 0, 35)
+toggleButton.Position = UDim2.new(0, 15, 0, 45)
+toggleButton.BackgroundColor3 = Color3.fromRGB(180, 40, 40)
+toggleButton.Text = "STATUS: OFF (Q)"
+toggleButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+toggleButton.Font = Enum.Font.SourceSansBold
+toggleButton.TextSize = 14
+toggleButton.Parent = mainFrame
+
+local btnCorner = Instance.new("UICorner")
+btnCorner.CornerRadius = UDim.new(0, 6)
+btnCorner.Parent = toggleButton
+
+-- Nhãn hiển thị Smoothness
+local smoothLabel = Instance.new("TextLabel")
+smoothLabel.Size = UDim2.new(1, 0, 0, 20)
+smoothLabel.Position = UDim2.new(0, 0, 0, 95)
+smoothLabel.BackgroundTransparency = 1
+smoothLabel.Text = "Smoothness: " .. tostring(smoothness)
+smoothLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+smoothLabel.Font = Enum.Font.SourceSans
+smoothLabel.TextSize = 14
+smoothLabel.Parent = mainFrame
+
+-- Thanh trượt (Slider Background)
+local sliderBox = Instance.new("TextButton")
+sliderBox.Size = UDim2.new(0, 190, 0, 8)
+sliderBox.Position = UDim2.new(0, 15, 0, 125)
+sliderBox.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+sliderBox.Text = ""
+sliderBox.Parent = mainFrame
+
+local sliderCorner = Instance.new("UICorner")
+sliderCorner.CornerRadius = UDim.new(0, 4)
+sliderCorner.Parent = sliderBox
+
+-- Cục chạy (Slider Fill)
+local sliderFill = Instance.new("Frame")
+sliderFill.Size = UDim2.new(smoothness, 0, 1, 0)
+sliderFill.BackgroundColor3 = Color3.fromRGB(0, 150, 255)
+sliderFill.BorderSizePixel = 0
+sliderFill.Parent = sliderBox
+
+local fillCorner = Instance.new("UICorner")
+fillCorner.CornerRadius = UDim.new(0, 4)
+fillCorner.Parent = sliderFill
+
+-- Logic Ẩn/Hiện Menu khi bấm nút thu nhỏ
+minimizeBtn.MouseButton1Click:Connect(function()
+    isVisible = not isVisible
+    toggleButton.Visible = isVisible
+    smoothLabel.Visible = isVisible
+    sliderBox.Visible = isVisible
+    
+    if isVisible then
+        mainFrame.Size = UDim2.new(0, 220, 0, 160)
+        minimizeBtn.Text = "-"
+    else
+        mainFrame.Size = UDim2.new(0, 220, 0, 35) -- Thu gọn thành một thanh ngang siêu nhỏ
+        minimizeBtn.Text = "+"
+    end
+end)
+
+-- ==========================================
+-- LOGIC XỬ LÝ CHỨC NĂNG (AIMLOCK)
+-- ==========================================
+local function getClosestPlayer()
+    local closestPlayer, shortestDistance = nil, math.huge
+    for _, player in pairs(players:GetPlayers()) do
+        if player ~= localPlayer and player.Character then
+            local root = player.Character:FindFirstChild("HumanoidRootPart")
+            local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
+            
+            if root and humanoid and humanoid.Health > 0 then
+                local myRoot = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+                if myRoot then
+                    local distance = (root.Position - myRoot.Position).Magnitude
+                    if distance < shortestDistance then
+                        closestPlayer = player
+                        shortestDistance = distance
+                    end
+                end
+            end
+        end
+    end
+    return closestPlayer
+end
+
+local function updateToggleState()
+    if isLocked then
+        toggleButton.Text = "STATUS: ON (Q)"
+        tweenService:Create(toggleButton, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(40, 180, 40)}):Play()
+    else
+        toggleButton.Text = "STATUS: OFF (Q)"
+        tweenService:Create(toggleButton, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(180, 40, 40)}):Play()
+    end
+end
+
+local function toggleAimlock()
+    isLocked = not isLocked
+    if isLocked then
+        lockedPlayer = getClosestPlayer()
+        if not lockedPlayer then isLocked = false end
+    else
+        lockedPlayer = nil
+    end
+    updateToggleState()
+end
+
+toggleButton.MouseButton1Click:Connect(toggleAimlock)
+
+userInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    if input.KeyCode == Enum.KeyCode.Q then
+        toggleAimlock()
+    end
+end)
+
+-- Xử lý kéo thanh Slider Smoothness
+local isSliding = false
+local function updateSlider(input)
+    local relativeX = math.clamp((input.Position.X - sliderBox.AbsolutePosition.X) / sliderBox.AbsoluteSize.X, 0, 1)
+    smoothness = math.clamp(relativeX, 0.05, 1)
+    sliderFill.Size = UDim2.new(smoothness, 0, 1, 0)
+    smoothLabel.Text = "Smoothness: " .. string.format("%.2f", smoothness)
+end
+
+sliderBox.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        isSliding = true
+        updateSlider(input)
+    end
+end)
+
+userInputService.InputChanged:Connect(function(input)
+    if isSliding and input.UserInputType == Enum.UserInputType.MouseMovement then
+        updateSlider(input)
+    end
+end)
+
+userInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        isSliding = false
+    end
+end)
+
+-- Vòng lặp khóa Camera (RenderStepped) cực mượt và không gây crash
+runService.RenderStepped:Connect(function()
+    if isLocked and lockedPlayer and lockedPlayer.Character then
+        local head = lockedPlayer.Character:FindFirstChild("Head")
+        local humanoid = lockedPlayer.Character:FindFirstChildOfClass("Humanoid")
+        
+        if head and humanoid and humanoid.Health > 0 then
+            local targetCFrame = CFrame.lookAt(camera.CFrame.Position, head.Position)
+            camera.CFrame = camera.CFrame:Lerp(targetCFrame, smoothness)
+        else
+            lockedPlayer = nil
+            isLocked = false
+            updateToggleState()
+        end
+    else
+        if isLocked and not lockedPlayer then
+            isLocked = false
+            updateToggleState()
+        end
+    end
+end)
